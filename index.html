@@ -237,6 +237,36 @@
     }
     .btn-secondary:hover { background: var(--bg-hover); border-color: #3a3a4b; }
 
+    .btn-google {
+      background: #ffffff;
+      color: #111118;
+      border: 1px solid #d4d4dc;
+      padding: 0 14px;
+      min-height: 42px;
+      border-radius: 99px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+    }
+    .btn-google:hover { background: #f1f1f5; }
+    .btn-google.signed-in {
+      background: rgba(20, 184, 166, 0.16);
+      color: #5eead4;
+      border-color: rgba(20, 184, 166, 0.45);
+    }
+    .signin-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: linear-gradient(135deg, rgba(255,46,76,0.12), rgba(20,184,166,0.10));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 14px;
+    }
+
     .btn-ghost {
       color: var(--text-dim);
       padding: 6px 10px;
@@ -731,6 +761,7 @@
       <div class="mode-pill">
         <div class="mode-pill-row"><span id="authStatusDot" class="status-dot"></span> <span id="authStatusLabel">Guest Mode</span></div>
         <div id="authStatusDesc">Sign in with Google for your Liked Songs, playlists &amp; full-length search.</div>
+        <button id="sidebarSignInBtn" class="btn-google" style="width:100%;margin-top:6px;min-height:38px;font-size:12px;"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.8c2.2-2.1 3.6-5.1 3.6-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.8-3c-1.1.7-2.5 1.2-4.2 1.2-3.2 0-5.9-2.2-6.9-5.1H1.2v3.1C3.2 21.2 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.1 14.1c-.2-.7-.4-1.4-.4-2.1s.1-1.4.4-2.1V6.8H1.2C.4 8.4 0 10.1 0 12s.4 3.6 1.2 5.2l3.9-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.3 0 3.2 2.8 1.2 6.8l3.9 3.1c1-2.9 3.7-5.1 6.9-5.1z"/></svg><span>Sign in with Google</span></button>
       </div>
     </aside>
 
@@ -744,7 +775,7 @@
         </form>
         <div class="top-actions">
           <button id="liveSearchBtn" class="btn-primary">Live Search</button>
-          <button id="googleSignInBtn" class="btn-secondary" title="Sign in with Google OAuth 2.0">Sign in with Google</button>
+          <button id="googleSignInBtn" class="btn-google" title="Sign in with Google OAuth 2.0"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.8c2.2-2.1 3.6-5.1 3.6-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.8-3c-1.1.7-2.5 1.2-4.2 1.2-3.2 0-5.9-2.2-6.9-5.1H1.2v3.1C3.2 21.2 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.1 14.1c-.2-.7-.4-1.4-.4-2.1s.1-1.4.4-2.1V6.8H1.2C.4 8.4 0 10.1 0 12s.4 3.6 1.2 5.2l3.9-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.3 0 3.2 2.8 1.2 6.8l3.9 3.1c1-2.9 3.7-5.1 6.9-5.1z"/></svg><span>Sign in with Google</span></button>
           <button id="openApiKeyBtn" class="btn-secondary" title="Configure YouTube Data API v3 key for full-length search">API Key</button>
           <button id="playAllBtn" class="btn-secondary">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -822,6 +853,13 @@
 
       <!-- VIEW 3: LIBRARY -->
       <section id="view-library" class="view">
+        <div id="libSignInBanner" class="signin-banner">
+          <div>
+            <div style="font-size:14px;font-weight:700;">Connect your YouTube account</div>
+            <div style="font-size:12px;color:var(--text-dim);margin-top:2px;">Sign in with Google to sync your Liked Songs and enable full-length Live Search.</div>
+          </div>
+          <button id="libSignInBtn" class="btn-google"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.8c2.2-2.1 3.6-5.1 3.6-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.8-3c-1.1.7-2.5 1.2-4.2 1.2-3.2 0-5.9-2.2-6.9-5.1H1.2v3.1C3.2 21.2 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.1 14.1c-.2-.7-.4-1.4-.4-2.1s.1-1.4.4-2.1V6.8H1.2C.4 8.4 0 10.1 0 12s.4 3.6 1.2 5.2l3.9-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.3 0 3.2 2.8 1.2 6.8l3.9 3.1c1-2.9 3.7-5.1 6.9-5.1z"/></svg><span>Sign in with Google</span></button>
+        </div>
         <div class="section-head">
           <h2 class="section-title">Your Library</h2>
           <span class="section-meta" id="libraryMethodTag">yt.get_liked_songs(limit=50)</span>
@@ -2389,7 +2427,15 @@
       function renderYtKeyUI() {
         const signedIn = hasValidOAuth();
         const hasKey = Boolean(state.ytApiKey);
-        $("googleSignInBtn").textContent = signedIn ? "Sign Out" : "Sign in with Google";
+        const gLabel = signedIn ? "Sign Out" : "Sign in with Google";
+        ["googleSignInBtn", "sidebarSignInBtn", "libSignInBtn"].forEach(id => {
+          const btn = $(id);
+          if (!btn) return;
+          btn.classList.toggle("signed-in", signedIn);
+          btn.innerHTML = signedIn ? `<span>${gLabel}</span>` : `<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5c-.3 1.5-1.1 2.7-2.4 3.6v3h3.8c2.2-2.1 3.6-5.1 3.6-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-3l-3.8-3c-1.1.7-2.5 1.2-4.2 1.2-3.2 0-5.9-2.2-6.9-5.1H1.2v3.1C3.2 21.2 7.3 24 12 24z"/><path fill="#FBBC05" d="M5.1 14.1c-.2-.7-.4-1.4-.4-2.1s.1-1.4.4-2.1V6.8H1.2C.4 8.4 0 10.1 0 12s.4 3.6 1.2 5.2l3.9-3.1z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.3 0 3.2 2.8 1.2 6.8l3.9 3.1c1-2.9 3.7-5.1 6.9-5.1z"/></svg><span>${gLabel}</span>`;
+        });
+        const libBanner = $("libSignInBanner");
+        if (libBanner) libBanner.style.display = signedIn ? "none" : "flex";
         $("authStatusLabel").textContent = signedIn ? "Signed in (YouTube)" : hasKey ? "API Key Active" : "Guest Mode";
         $("authStatusDot").style.background = (signedIn || hasKey) ? "var(--teal)" : "var(--amber)";
         $("authStatusDesc").textContent = signedIn
@@ -2653,10 +2699,13 @@
 
       $("liveSearchBtn").addEventListener("click", () => runLiveSearch($("searchInput").value));
 
-      $("googleSignInBtn").addEventListener("click", () => {
+      function handleAuthClick() {
         if (hasValidOAuth()) signOutGoogle();
         else startGoogleSignIn();
-      });
+      }
+      $("googleSignInBtn").addEventListener("click", handleAuthClick);
+      $("sidebarSignInBtn").addEventListener("click", handleAuthClick);
+      $("libSignInBtn").addEventListener("click", handleAuthClick);
 
       $("openApiKeyBtn").addEventListener("click", () => {
         setView("inspector");
