@@ -447,6 +447,7 @@
       vertical-align: middle;
     }
     .type-badge.live { background: rgba(20, 184, 166, 0.18); color: #5eead4; }
+    .type-badge.ytfull { background: rgba(255, 46, 76, 0.18); color: #ff8598; }
 
     /* Card Grid */
     .card-grid {
@@ -728,8 +729,8 @@
       <div class="sidebar-playlists" id="sidebarPlaylists"></div>
 
       <div class="mode-pill">
-        <div class="mode-pill-row"><span class="status-dot"></span> Playback Ready</div>
-        <div>Plays real YouTube embeds (full song) or instant HTML5 audio previews, plus live search for any song.</div>
+        <div class="mode-pill-row"><span id="authStatusDot" class="status-dot"></span> <span id="authStatusLabel">Guest Mode</span></div>
+        <div id="authStatusDesc">Sign in with Google for your Liked Songs, playlists &amp; full-length search.</div>
       </div>
     </aside>
 
@@ -743,6 +744,8 @@
         </form>
         <div class="top-actions">
           <button id="liveSearchBtn" class="btn-primary">Live Search</button>
+          <button id="googleSignInBtn" class="btn-secondary" title="Sign in with Google OAuth 2.0">Sign in with Google</button>
+          <button id="openApiKeyBtn" class="btn-secondary" title="Configure YouTube Data API v3 key for full-length search">API Key</button>
           <button id="playAllBtn" class="btn-secondary">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
             Play Queue
@@ -870,10 +873,25 @@
       <!-- VIEW 5: API INSPECTOR & JSON IMPORT -->
       <section id="view-inspector" class="view">
         <div class="section-head">
-          <h2 class="section-title">ytmusicapi Inspector &amp; JSON Import</h2>
+          <h2 class="section-title">YouTube API Key &amp; ytmusicapi Inspector</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button id="copyPythonBtn" class="btn-secondary">Copy Python</button>
             <button id="exportCatalogBtn" class="btn-secondary">Export Catalog JSON</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+            <h3 style="font-size:15px;font-weight:600;">YouTube Data API v3 Key (Full-Length Live Search)</h3>
+            <span id="ytKeyStatus" class="section-meta" style="color:var(--amber);">30s Preview Mode (No API Key)</span>
+          </div>
+          <p style="font-size:13px;color:var(--text-dim);margin-bottom:10px;line-height:1.5;">
+            Add your Google Cloud YouTube Data API v3 key to search and play <strong>full-length YouTube songs</strong> directly in the browser without a Python server. Stored locally in your browser only; repeated searches are cached to save quota.
+          </p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="ytApiKeyInput" class="input-ctrl" type="password" placeholder="AIzaSy... (Paste YouTube Data API v3 key)" autocomplete="off" style="flex:1;min-width:220px;" />
+            <button id="saveYtKeyBtn" class="btn-primary">Save Key</button>
+            <button id="clearYtKeyBtn" class="btn-ghost">Clear</button>
           </div>
         </div>
 
@@ -1026,6 +1044,32 @@
   <script>
     (function () {
       "use strict";
+
+      /* =========================================================================
+       * EMBEDDED OAUTH 2.0 CONFIG (No manual Client ID input needed for users)
+       * Replace GOOGLE_OAUTH_CLIENT_ID with your Google Cloud Web OAuth Client ID
+       * and add your hosted URL (e.g. https://mathi161.github.io/...) to
+       * Authorized JavaScript origins & Authorized redirect URIs.
+       * ========================================================================= */
+      const GOOGLE_OAUTH_CLIENT_ID = "481257574037-6be27d9sqeju6s46n7a6gr037ahrpgiv.apps.googleusercontent.com";
+      const GOOGLE_OAUTH_SCOPES = "https://www.googleapis.com/auth/youtube.readonly";
+
+      const safeSession = {
+        get(key, fallback) {
+          try {
+            const raw = window.sessionStorage.getItem(key);
+            return raw ? JSON.parse(raw) : fallback;
+          } catch (_) {
+            return fallback;
+          }
+        },
+        set(key, val) {
+          try { window.sessionStorage.setItem(key, JSON.stringify(val)); } catch (_) {}
+        },
+        remove(key) {
+          try { window.sessionStorage.removeItem(key); } catch (_) {}
+        }
+      };
 
       /* Safe storage wrapper (Brave Mobile / sandbox-safe) */
       const safeStorage = {
@@ -1269,9 +1313,13 @@
         shuffle: false,
         repeat: false,
         modalTrackId: null,
+        ytApiKey: safeStorage.get("ytm_yt_api_key_v1", ""),
+        oauthToken: "",
+        oauthExpiry: 0,
         lastPython: "",
         lastJson: null
       };
+      const ytSearchCache = new Map();
 
       if (!state.playlists.some(p => p.id === state.activePlaylistId) && state.playlists.length) {
         state.activePlaylistId = state.playlists[0].id;
@@ -1456,7 +1504,103 @@
           return;
         }
 
-        showToast(`Searching "${q}"...`);
+        function parseIsoDuration(iso) {
+          const m = String(iso || "").match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+          if (!m) return 210;
+          return (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+        }
+
+        function fmtViews(v) {
+          const n = Number(v || 0);
+          if (!n) return "YouTube";
+          if (n >= 1e9) return (n / 1e9).toFixed(1) + "B";
+          if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+          if (n >= 1e3) return Math.round(n / 1e3) + "K";
+          return String(n);
+        }
+
+        // If signed in with Google OAuth OR a YouTube Data API v3 key is saved, fetch full-length YouTube tracks
+        const activeToken = hasValidOAuth() ? state.oauthToken : "";
+        if (activeToken || state.ytApiKey) {
+          const cacheKey = q.toLowerCase();
+          showToast(`Searching YouTube (full-length) for "${q}"...`);
+          try {
+            let ytTracks = ytSearchCache.get(cacheKey);
+            if (!ytTracks) {
+              const ctrl = new AbortController();
+              const timer = setTimeout(() => ctrl.abort(), 10000);
+              const headers = activeToken ? { Authorization: `Bearer ${activeToken}` } : {};
+              const keyParam = activeToken ? "" : `&key=${encodeURIComponent(state.ytApiKey)}`;
+              try {
+                const sUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoCategoryId=10&maxResults=15&q=${encodeURIComponent(q)}${keyParam}`;
+                const sRes = await fetch(sUrl, { signal: ctrl.signal, headers });
+                const sData = await sRes.json();
+                if (!sRes.ok) throw new Error(sData?.error?.message || `YouTube API HTTP ${sRes.status}`);
+                const items = (sData.items || []).filter(it => it.id?.videoId);
+                if (!items.length) throw new Error("No YouTube music results found");
+
+                // 1-unit batch lookup for exact durations & view counts
+                const ids = items.map(it => it.id.videoId).join(",");
+                let metaMap = new Map();
+                try {
+                  const vUrl = `https://www.googleapis.com/youtube/v3/videos?part=contentDetails,statistics&id=${encodeURIComponent(ids)}${keyParam}`;
+                  const vRes = await fetch(vUrl, { signal: ctrl.signal, headers });
+                  if (vRes.ok) {
+                    const vData = await vRes.json();
+                    (vData.items || []).forEach(v => metaMap.set(v.id, v));
+                  }
+                } catch (_) {}
+
+                const palettes = [["#7f1d1d", "#ef4444"], ["#1e1b4b", "#6366f1"], ["#7c2d12", "#f59e0b"], ["#064e3b", "#14b8a6"]];
+                ytTracks = items.map((it, idx) => {
+                  const vid = it.id.videoId;
+                  const meta = metaMap.get(vid);
+                  const secs = parseIsoDuration(meta?.contentDetails?.duration);
+                  const thumb = it.snippet?.thumbnails?.medium?.url || it.snippet?.thumbnails?.default?.url || "";
+                  return {
+                    videoId: vid,
+                    title: it.snippet?.title || "Untitled",
+                    artists: [{ name: it.snippet?.channelTitle || "YouTube" }],
+                    album: { name: "YouTube Music" },
+                    duration: fmtTime(secs),
+                    duration_seconds: secs,
+                    resultType: "video",
+                    moods: ["Chill"],
+                    countries: ["IN", "ZZ"],
+                    views: fmtViews(meta?.statistics?.viewCount),
+                    artworkUrl: thumb,
+                    palette: palettes[idx % palettes.length],
+                    isYouTubeFull: true,
+                    lyrics: `Full-length YouTube track (${vid}).`
+                  };
+                });
+                ytSearchCache.set(cacheKey, ytTracks);
+              } finally {
+                clearTimeout(timer);
+              }
+            }
+
+            const existingIds = new Set(state.tracks.map(t => t.videoId));
+            const uniqueNew = ytTracks.filter(t => !existingIds.has(t.videoId));
+            state.tracks = [...uniqueNew, ...state.tracks];
+            state.searchQuery = q;
+            state.searchFilter = "all";
+            state.activeMood = "";
+            state.playEngine = "youtube";
+            persist();
+            logApiCall(
+              `# YouTube Data API v3 full-length search\n# Equivalent ytmusicapi call:\nfrom ytmusicapi import YTMusic\nyt = YTMusic()\nresults = yt.search("${q}", filter="songs", limit=15)`,
+              { query: q, source: "YouTube Data API v3", full_length_tracks: ytTracks.length }
+            );
+            setView("explore");
+            showToast(`Found ${ytTracks.length} full-length YouTube tracks`);
+            return;
+          } catch (err) {
+            showToast(`YouTube API error (${err.message}) — falling back to 30s previews`);
+          }
+        }
+
+        showToast(`Searching "${q}" (30s previews)...`);
         const url = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=18`;
         try {
           const data = await jsonpFetch(url, 10000);
@@ -1562,6 +1706,9 @@
         state.queueIndex = idx >= 0 ? idx : 0;
         const track = currentTrack();
         if (!track) return;
+        if (track.isYouTubeFull && isYouTubeId(track.videoId)) {
+          state.playEngine = "youtube";
+        }
 
         state.elapsed = 0;
         state.duration = track.duration_seconds || 180;
@@ -1790,11 +1937,13 @@
         const cur = currentTrack();
         const isCur = cur && cur.videoId === track.videoId;
         const liked = state.likedIds.includes(track.videoId);
-        const badge = track.isLiveStream
-          ? `<span class="type-badge live">Live Audio</span>`
-          : track.resultType === "video"
-            ? `<span class="type-badge">Video</span>`
-            : "";
+        const badge = track.isYouTubeFull
+          ? `<span class="type-badge ytfull">Full YT</span>`
+          : track.isLiveStream
+            ? `<span class="type-badge live">30s Audio</span>`
+            : track.resultType === "video"
+              ? `<span class="type-badge">Video</span>`
+              : "";
         const reorderBtns = opts.playlistId ? `
           <button class="icon-btn" data-act="pl-up" data-id="${esc(track.videoId)}" data-pl="${esc(opts.playlistId)}" title="Move up" aria-label="Move up">&#8593;</button>
           <button class="icon-btn" data-act="pl-down" data-id="${esc(track.videoId)}" data-pl="${esc(opts.playlistId)}" title="Move down" aria-label="Move down">&#8595;</button>
@@ -2100,7 +2249,163 @@
         }
       }
 
+      function hasValidOAuth() {
+        return Boolean(state.oauthToken && Date.now() < state.oauthExpiry);
+      }
+
+      function generateCsrfState() {
+        try {
+          const buf = new Uint8Array(16);
+          window.crypto.getRandomValues(buf);
+          return Array.from(buf, b => b.toString(16).padStart(2, "0")).join("");
+        } catch (_) {
+          return "st_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2);
+        }
+      }
+
+      function startGoogleSignIn() {
+        if (!GOOGLE_OAUTH_CLIENT_ID || GOOGLE_OAUTH_CLIENT_ID.startsWith("YOUR_GOOGLE_OAUTH_CLIENT_ID")) {
+          showToast("Replace GOOGLE_OAUTH_CLIENT_ID in the HTML file with your Google Cloud OAuth Client ID first.");
+          return;
+        }
+        const redirectUri = window.location.origin + window.location.pathname;
+        const csrfState = generateCsrfState();
+        safeSession.set("ytm_oauth_state", csrfState);
+        const params = new URLSearchParams({
+          client_id: GOOGLE_OAUTH_CLIENT_ID,
+          redirect_uri: redirectUri,
+          response_type: "token",
+          scope: GOOGLE_OAUTH_SCOPES,
+          include_granted_scopes: "true",
+          state: csrfState,
+          prompt: "select_account"
+        });
+        window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+      }
+
+      function signOutGoogle() {
+        state.oauthToken = "";
+        state.oauthExpiry = 0;
+        safeSession.remove("ytm_oauth_token");
+        safeSession.remove("ytm_oauth_expiry");
+        safeSession.remove("ytm_oauth_state");
+        ytSearchCache.clear();
+        renderAll();
+        showToast("Signed out of Google");
+      }
+
+      function captureOAuthRedirect() {
+        // 1. Restore from sessionStorage if still valid
+        const savedToken = safeSession.get("ytm_oauth_token", "");
+        const savedExpiry = safeSession.get("ytm_oauth_expiry", 0);
+        if (savedToken && Date.now() < savedExpiry) {
+          state.oauthToken = savedToken;
+          state.oauthExpiry = savedExpiry;
+        }
+
+        // 2. Capture #access_token from OAuth 2.0 redirect hash
+        const hash = window.location.hash || "";
+        if (!hash.includes("access_token=")) return false;
+        const params = new URLSearchParams(hash.replace(/^#/, ""));
+        const token = params.get("access_token");
+        const returnedState = params.get("state");
+        const expectedState = safeSession.get("ytm_oauth_state", "");
+        const expiresIn = Number(params.get("expires_in") || 3600);
+
+        try {
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        } catch (_) {}
+
+        if (expectedState && returnedState !== expectedState) {
+          showToast("Sign-in verification failed (state mismatch). Please try again.");
+          return false;
+        }
+        if (token) {
+          state.oauthToken = token;
+          state.oauthExpiry = Date.now() + Math.max(60, expiresIn - 60) * 1000;
+          safeSession.set("ytm_oauth_token", state.oauthToken);
+          safeSession.set("ytm_oauth_expiry", state.oauthExpiry);
+          safeSession.remove("ytm_oauth_state");
+          return true;
+        }
+        return false;
+      }
+
+      async function syncYouTubeAccountData() {
+        if (!hasValidOAuth()) return;
+        const headers = { Authorization: `Bearer ${state.oauthToken}` };
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 10000);
+        try {
+          const likedRes = await fetch(
+            "https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,statistics&myRating=like&maxResults=25",
+            { signal: ctrl.signal, headers }
+          );
+          if (likedRes.status === 401) {
+            signOutGoogle();
+            showToast("Session expired — please sign in again");
+            return;
+          }
+          if (likedRes.ok) {
+            const likedData = await likedRes.json();
+            const palettes = [["#7f1d1d", "#ef4444"], ["#1e1b4b", "#6366f1"], ["#064e3b", "#14b8a6"], ["#7c2d12", "#f59e0b"]];
+            const imported = (likedData.items || []).map((v, idx) => {
+              const m = String(v.contentDetails?.duration || "").match(/PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/);
+              const secs = m ? (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0) : 210;
+              return {
+                videoId: v.id,
+                title: v.snippet?.title || "Untitled",
+                artists: [{ name: v.snippet?.channelTitle || "YouTube" }],
+                album: { name: "My Liked YouTube Videos" },
+                duration: fmtTime(secs),
+                duration_seconds: secs,
+                resultType: "video",
+                moods: ["Chill"],
+                countries: ["IN", "ZZ"],
+                views: "Liked",
+                artworkUrl: v.snippet?.thumbnails?.medium?.url || "",
+                palette: palettes[idx % palettes.length],
+                isYouTubeFull: true,
+                lyrics: `Synced from your YouTube Liked Videos (${v.id}).`
+              };
+            });
+            if (imported.length) {
+              const existingIds = new Set(state.tracks.map(t => t.videoId));
+              state.tracks = [...imported.filter(t => !existingIds.has(t.videoId)), ...state.tracks];
+              state.likedIds = [...new Set([...imported.map(t => t.videoId), ...state.likedIds])];
+              state.playEngine = "youtube";
+              persist();
+              showToast(`Synced ${imported.length} liked songs from your YouTube account`);
+              renderAll();
+            }
+          }
+        } catch (_) {
+          showToast("Signed in — ready for full-length YouTube search");
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      function renderYtKeyUI() {
+        const signedIn = hasValidOAuth();
+        const hasKey = Boolean(state.ytApiKey);
+        $("googleSignInBtn").textContent = signedIn ? "Sign Out" : "Sign in with Google";
+        $("authStatusLabel").textContent = signedIn ? "Signed in (YouTube)" : hasKey ? "API Key Active" : "Guest Mode";
+        $("authStatusDot").style.background = (signedIn || hasKey) ? "var(--teal)" : "var(--amber)";
+        $("authStatusDesc").textContent = signedIn
+          ? "YouTube OAuth active: Liked Songs & full-length Live Search enabled."
+          : "Sign in with Google for your Liked Songs, playlists & full-length search.";
+        $("ytKeyStatus").textContent = signedIn
+          ? "Signed in with Google OAuth (Full-Length Active)"
+          : hasKey
+            ? "Full-Length YouTube Search Active"
+            : "30s Preview Mode (No API Key)";
+        $("ytKeyStatus").style.color = (signedIn || hasKey) ? "var(--teal)" : "var(--amber)";
+        $("openApiKeyBtn").textContent = hasKey ? "YT Key ✓" : "API Key";
+      }
+
       function renderAll() {
+        renderYtKeyUI();
         renderStage();
         renderSidebarPlaylists();
         renderExplore();
@@ -2348,6 +2653,37 @@
 
       $("liveSearchBtn").addEventListener("click", () => runLiveSearch($("searchInput").value));
 
+      $("googleSignInBtn").addEventListener("click", () => {
+        if (hasValidOAuth()) signOutGoogle();
+        else startGoogleSignIn();
+      });
+
+      $("openApiKeyBtn").addEventListener("click", () => {
+        setView("inspector");
+        $("ytApiKeyInput").focus();
+      });
+
+      $("ytApiKeyInput").value = state.ytApiKey || "";
+
+      $("saveYtKeyBtn").addEventListener("click", () => {
+        const val = $("ytApiKeyInput").value.trim();
+        if (!val) { showToast("Paste a YouTube Data API v3 key first"); return; }
+        state.ytApiKey = val;
+        safeStorage.set("ytm_yt_api_key_v1", val);
+        ytSearchCache.clear();
+        renderYtKeyUI();
+        showToast("Saved YouTube API key — Live Search now plays full songs!");
+      });
+
+      $("clearYtKeyBtn").addEventListener("click", () => {
+        state.ytApiKey = "";
+        $("ytApiKeyInput").value = "";
+        safeStorage.set("ytm_yt_api_key_v1", "");
+        ytSearchCache.clear();
+        renderYtKeyUI();
+        showToast("Cleared YouTube API key (switched to 30s previews)");
+      });
+
       $("searchClearBtn").addEventListener("click", () => {
         state.searchQuery = "";
         state.activeMood = "";
@@ -2563,7 +2899,11 @@
         `from ytmusicapi import YTMusic\nyt = YTMusic()\ncharts = yt.get_charts(country="IN")\nresults = yt.search("A. R. Rahman", filter="songs")`,
         { library: "sigma67/ytmusicapi", version: "1.12.5", playback: "Direct HTML5 Audio + YouTube Embed" }
       );
+      const justSignedIn = captureOAuthRedirect();
       renderAll();
+      if (justSignedIn || hasValidOAuth()) {
+        syncYouTubeAccountData();
+      }
     })();
   </script>
 </body>
