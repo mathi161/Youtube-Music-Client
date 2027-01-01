@@ -654,17 +654,32 @@
     @media (max-width: 860px) {
       .sidebar { display: none; }
       .mobile-nav { display: grid; }
-      .app-shell { padding-bottom: calc(var(--player-h) + var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px)); }
+      .app-shell { padding-bottom: calc(114px + var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px)); }
       .player-bar {
         bottom: calc(var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px));
-        height: var(--player-h);
-        padding-bottom: 0;
+        height: auto;
+        min-height: 104px;
+        padding: 8px 12px 10px;
         grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-rows: auto auto;
+        gap: 6px 8px;
       }
-      .player-center { display: none; }
+      .player-now { grid-column: 1; grid-row: 1; }
+      .player-now #playerAddPlBtn { display: none; }
+      .player-right { grid-column: 2; grid-row: 1; gap: 4px; }
+      .player-right .seg-toggle { display: none; }
+      .player-center {
+        display: flex;
+        grid-column: 1 / -1;
+        grid-row: 2;
+        width: 100%;
+      }
+      .player-center .player-controls { display: none; }
+      .player-center .progress-row { max-width: 100%; width: 100%; gap: 8px; }
+      input[type="range"].scrubber { height: 22px; }
       .player-bar .mobile-play-wrap { display: inline-flex !important; }
-      .drawer { bottom: calc(var(--player-h) + var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px)); }
-      .toast { bottom: calc(var(--player-h) + var(--mobile-nav-h) + 14px + env(safe-area-inset-bottom, 0px)); }
+      .drawer { bottom: calc(114px + var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px)); }
+      .toast { bottom: calc(118px + var(--mobile-nav-h) + env(safe-area-inset-bottom, 0px)); }
       .main { padding: 14px 14px 28px; }
       .track-row { grid-template-columns: 44px minmax(0, 1fr) auto; }
       .track-album, .track-dur { display: none; }
@@ -931,6 +946,9 @@
 
     <div class="player-right">
       <div class="mobile-play-wrap">
+        <button id="mobilePrevBtn" class="icon-btn" aria-label="Previous track">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
         <button id="mobilePlayBtn" class="play-main-btn" aria-label="Play or Pause">
           <svg id="mobilePlayIcon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
         </button>
@@ -2371,6 +2389,7 @@
       $("nextBtn").addEventListener("click", () => nextTrack(false));
       $("mobileNextBtn").addEventListener("click", () => nextTrack(false));
       $("prevBtn").addEventListener("click", prevTrack);
+      $("mobilePrevBtn").addEventListener("click", prevTrack);
 
       $("shuffleBtn").addEventListener("click", () => {
         state.shuffle = !state.shuffle;
